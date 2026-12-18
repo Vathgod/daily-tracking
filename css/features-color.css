@@ -15,6 +15,7 @@
 .acct.s-passed { background: linear-gradient(140deg, color-mix(in srgb, var(--pos) 20%, var(--surface)), var(--surface) 70%); border-color: color-mix(in srgb, var(--pos) 35%, var(--border)); }
 .acct.funded .ac-money { color: var(--c-funded); }
 .acct.live .ac-money { color: var(--c-live); }
+.acct .ac-money.neg { color: var(--neg); }
 .ac-type.funded { background: linear-gradient(135deg, #fbbf24, #f97316); color: #261400; }
 .ac-type.live { background: linear-gradient(135deg, #22d3ee, #3b82f6); color: #001a24; }
 .st-active { background: linear-gradient(135deg, #6366f1, #3b82f6); color: #fff; }

@@ -122,7 +122,7 @@ const U = {
   money(n, signed = true) {
     if (!isFinite(n)) return '–';
     const s = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (!signed) return `$${s}`;
+    if (!signed) return `${n < 0 ? '−' : ''}$${s}`; // below zero still shows its minus
     return `${n > 0 ? '+' : n < 0 ? '−' : ''}$${s}`;
   },
 

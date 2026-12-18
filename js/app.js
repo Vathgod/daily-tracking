@@ -701,7 +701,7 @@ function acctCard(a, full) {
     </div>
     ${a.firm ? `<div class="muted small">${U.esc(a.firm)}</div>` : ''}`;
   const pctTxt = s.start > 0 ? ` (${s.pnl >= 0 ? '+' : '−'}${Math.abs(s.pnl / s.start * 100).toFixed(2)}%)` : '';
-  const bal = `<div class="ac-bal"><span class="ac-money">${U.money(s.balance, false)}</span>
+  const bal = `<div class="ac-bal"><span class="ac-money${s.balance < 0 ? ' neg' : ''}">${U.money(s.balance, false)}</span>
     <span class="small ${U.cls(s.pnl)}">${U.money(s.pnl)}${pctTxt}</span></div>`;
 
   if (!full) {
@@ -3434,7 +3434,7 @@ function reviewHTML(from, to) {
     </div>
     ${accts.length ? `<h3 class="sub">🏦 Accounts now</h3><ul class="missedlist">${accts.map(a => {
       const x = Acct.stats(a);
-      return `<li><span>${U.esc(Acct.label(a))}</span><b>${U.money(x.balance, false)}</b></li>`;
+      return `<li><span>${U.esc(Acct.label(a))}</span><b${x.balance < 0 ? ' class="neg"' : ''}>${U.money(x.balance, false)}</b></li>`;
     }).join('')}</ul>` : ''}
     ${reviewSpending(from)}`;
 }
