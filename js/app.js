@@ -2724,6 +2724,9 @@ function viewCalendar() {
     const sp = spend[ds] || 0;
     const limit = moneyMode && !budgetMode ? Money.dailyBudget(ds) : 0;
     const nd = news[ds];
+    // With one account picked, its empty days stay blank: no day note, no "No trade".
+    const oneAcct = ui.acct !== 'all';
+    const recap = recaps[ds] && (!oneAcct || (b && b.n)) ? recaps[ds] : null;
     const cls = newsMode ? (nd ? (nd.High ? 'nw-high' : nd.Medium ? 'nw-medium' : '') : '')
       : budgetMode ? (budgetDays.has(ds) ? 'bud' : '')
       : moneyMode ? (sp > 0 ? (limit ? ((daySpend[ds] || 0) > limit ? 'neg' : 'pos') : 'spent') : '')
@@ -2734,11 +2737,11 @@ function viewCalendar() {
       : tasksMode
       ? b && b.tasks ? `<span class="dp">${Math.round(pct)}%</span><span class="dt">${b.done}/${b.tasks}</span>` : ''
       : (b && b.n ? `<span class="dp">${U.moneyShort(b.pnl)}</span>` : '')
-        + (recaps[ds] && recaps[ds].rating ? recapStars(ds, recaps[ds].rating, true) : '')
+        + (recap && recap.rating ? recapStars(ds, recap.rating, true) : '')
         + (b && b.n ? `<span class="dt">${b.n} trade${b.n > 1 ? 's' : ''}</span>`
-          : firstTrade && ds >= firstTrade && ds < today && !isWeekend(ds) ? '<span class="dt">No trade</span>' : '');
+          : !oneAcct && firstTrade && ds >= firstTrade && ds < today && !isWeekend(ds) ? '<span class="dt">No trade</span>' : '');
     const due = dueBy[ds];
-    const pin = recaps[ds] || (moneyMode && recapOf('md-' + ds)) ? `<span class="duepin hot" title="${moneyMode ? 'Money note' : 'Day recap'}">📝</span>`
+    const pin = recap || (moneyMode && recapOf('md-' + ds)) ? `<span class="duepin hot" title="${moneyMode ? 'Money note' : 'Day recap'}">📝</span>`
       : due ? `<span class="duepin${due.some(n => isHot(n, today)) ? ' hot' : ''}" title="${due.length} due">📌${due.length > 1 ? due.length : ''}</span>` : '';
     cells += `<button type="button" class="day ${cls}${ds === today ? ' today' : ''}${ds === ui.calDay ? ' sel' : ''}" data-act="calDay" data-v="${ds}">
       <span class="dn">${d}</span>${main}${pin}
@@ -2783,7 +2786,7 @@ function viewCalendar() {
     detail = `<div class="card">
       <h3 class="dayhead"><span>${U.esc(U.dayLabel(sel))}</span>${st.length ? `<span class="${U.cls(p)}">${U.money(p)}</span>` : ''}</h3>
       ${weekTotal(sel)}
-      ${recapLine(sel)}
+      ${ui.acct === 'all' || st.length ? recapLine(sel) : ''}
       ${st.length ? `<div class="tradelist">${st.map(tradeCard).join('')}</div>` : '<p class="muted small">No trades.</p>'}
     </div>`;
   }

@@ -1,5 +1,5 @@
 // Network first so updates show up right away; the cache is only used offline.
-const CACHE = 'daily-tracking-v37';
+const CACHE = 'daily-tracking-v38';
 const SHELL = [
   './',
   'index.html',
