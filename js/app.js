@@ -1073,12 +1073,24 @@ function dayKey(date, acct = ui.acct) { return acct === 'all' ? date : `${date}@
 function keyDay(key) { return key.split('@')[0]; }
 function keyAcct(key) { return key.split('@')[1] || 'all'; }
 
+// The day an account started: its first trade, or the day it was made if
+// that's earlier. '' when it has neither.
+function acctStart(acct) {
+  const a = Store.get('accounts', acct);
+  const p = a && a.createdAt ? U.parts(new Date(a.createdAt), TZ) : null;
+  const made = p ? `${p.year}-${p.month}-${p.day}` : '';
+  const first = tradesIn('0000-00-00', '9999-12-31', 'all', acct).reduce((m, t) => !m || t.date < m ? t.date : m, '');
+  return [made, first].filter(Boolean).sort()[0] || '';
+}
+
 // The recap to show for a day: under All accounts the general note; for one
-// account its own note, else the general note if the account traded that day.
+// account its own note, else the general note from the day the account started.
 function dayNoteKey(date, acct = ui.acct) {
   if (acct === 'all') return date;
   const own = dayKey(date, acct);
-  return !recapOf(own) && recapOf(date) && tradesIn(date, date, 'all', acct).length ? date : own;
+  if (recapOf(own) || !recapOf(date)) return own;
+  const start = acctStart(acct);
+  return start && date >= start ? date : own;
 }
 
 function recapKind(key) { return isWeekNote(key) ? key.slice(0, 2) : isMoneyDay(key) ? 'md' : 'day'; }
@@ -2730,8 +2742,11 @@ function viewCalendar() {
   const budgetDays = budgetMode ? budgetDaysIn(first, last) : new Set();
   const pnlMode = !tasksMode && !moneyMode && !newsMode;
   const recaps = pnlMode ? Object.fromEntries(Store.list('recaps').map(r => [r.id, r])) : {};
-  // Past Mon–Fri days with no trades say so, starting from the first trade ever.
-  const firstTrade = pnlMode ? tradesIn('0000-00-00', '9999-12-31').reduce((m, t) => !m || t.date < m ? t.date : m, '') : '';
+  // Past Mon–Fri days with no trades say so, starting from the first trade ever
+  // (with one account picked, from the day that account started).
+  const oneAcct = ui.acct !== 'all';
+  const firstTrade = !pnlMode ? '' : oneAcct ? acctStart(ui.acct)
+    : tradesIn('0000-00-00', '9999-12-31').reduce((m, t) => !m || t.date < m ? t.date : m, '');
   const dueBy = {};
   if (tasksMode) for (const n of notesSorted()) if (n.due >= first && n.due <= last) (dueBy[n.due] ||= []).push(n);
   let cells = '';
@@ -2743,11 +2758,9 @@ function viewCalendar() {
     const sp = spend[ds] || 0;
     const limit = moneyMode && !budgetMode ? Money.dailyBudget(ds) : 0;
     const nd = news[ds];
-    // One account picked: its own day note, or the general one on a day it traded;
-    // its empty days stay blank otherwise (no "No trade"). All accounts: the
-    // general note, else an account's note for that day.
-    const oneAcct = ui.acct !== 'all';
-    const recap = !pnlMode ? null : oneAcct ? recaps[dayKey(ds)] || (b && b.n ? recaps[ds] : null) || null
+    // One account picked: its own day note, or the general one from the day the
+    // account started. All accounts: the general note, else an account's note.
+    const recap = !pnlMode ? null : oneAcct ? recaps[dayKey(ds)] || (firstTrade && ds >= firstTrade ? recaps[ds] : null) || null
       : recaps[ds] || Object.values(recaps).find(r => keyDay(r.id) === ds) || null;
     const cls = newsMode ? (nd ? (nd.High ? 'nw-high' : nd.Medium ? 'nw-medium' : '') : '')
       : budgetMode ? (budgetDays.has(ds) ? 'bud' : '')
@@ -2761,7 +2774,7 @@ function viewCalendar() {
       : (b && b.n ? `<span class="dp">${U.moneyShort(b.pnl)}</span>` : '')
         + (recap && recap.rating ? recapStars(ds, recap.rating, true) : '')
         + (b && b.n ? `<span class="dt">${b.n} trade${b.n > 1 ? 's' : ''}</span>`
-          : !oneAcct && firstTrade && ds >= firstTrade && ds < today && !isWeekend(ds) ? '<span class="dt">No trade</span>' : '');
+          : firstTrade && ds >= firstTrade && ds < today && !isWeekend(ds) ? '<span class="dt">No trade</span>' : '');
     const due = dueBy[ds];
     const pin = recap || (moneyMode && recapOf('md-' + ds)) ? `<span class="duepin hot" title="${moneyMode ? 'Money note' : 'Day recap'}">📝</span>`
       : due ? `<span class="duepin${due.some(n => isHot(n, today)) ? ' hot' : ''}" title="${due.length} due">📌${due.length > 1 ? due.length : ''}</span>` : '';
