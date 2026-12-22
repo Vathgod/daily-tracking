@@ -1066,6 +1066,21 @@ function isWeekNote(key) { return /^[tm]w-/.test(key); }
 
 // A money day note (no tags) is keyed md-<date>, apart from the trading recap.
 function isMoneyDay(key) { return key.startsWith('md-'); }
+// A day recap written with one account picked belongs to it, keyed
+// <date>@<account id>. One written under All accounts (and every recap from
+// before) is a general note, keyed by the plain date.
+function dayKey(date, acct = ui.acct) { return acct === 'all' ? date : `${date}@${acct}`; }
+function keyDay(key) { return key.split('@')[0]; }
+function keyAcct(key) { return key.split('@')[1] || 'all'; }
+
+// The recap to show for a day: under All accounts the general note; for one
+// account its own note, else the general note if the account traded that day.
+function dayNoteKey(date, acct = ui.acct) {
+  if (acct === 'all') return date;
+  const own = dayKey(date, acct);
+  return !recapOf(own) && recapOf(date) && tradesIn(date, date, 'all', acct).length ? date : own;
+}
+
 function recapKind(key) { return isWeekNote(key) ? key.slice(0, 2) : isMoneyDay(key) ? 'md' : 'day'; }
 function recapName(key) { return { day: 'Recap', tw: 'Week note', mw: 'Week note', md: 'Money note' }[recapKind(key)]; }
 
@@ -1241,7 +1256,7 @@ function recapStars(date, n, ro) {
 
 function recapTitle(date) {
   if (isMoneyDay(date)) return `📝 ${date.slice(3) === U.today() ? "Today's money note" : 'Money note'}`;
-  return `📝 ${isWeekNote(date) ? 'Week note' : date === U.today() ? "Today's recap" : 'Day recap'}`;
+  return `📝 ${isWeekNote(date) ? 'Week note' : keyDay(date) === U.today() ? "Today's recap" : 'Day recap'}`;
 }
 
 // The Trades tab card's day: today, unless ‹ stepped back to an earlier one.
@@ -1263,13 +1278,14 @@ function recapHead(date, stars, nav) {
       <button type="button" class="icon nav" data-act="moneyNoteShift" data-v="1" aria-label="Next day"${day >= U.today() ? ' disabled' : ''}>›</button>
     </div>${stars ? `<div class="recapstars">${stars}</div>` : ''}`;
   }
-  const st = tradesIn(date, date);
+  const day = keyDay(date);
+  const st = tradesIn(day, day);
   const p = sumPnl(st);
   return `<div class="row w-head recapnav">
       <button type="button" class="icon nav" data-act="recapShift" data-v="-1" aria-label="Previous day">‹</button>
-      <span class="w-title"><b>📝 ${U.esc(U.dayLabel(date))}</b><span class="muted small">${st.length
+      <span class="w-title"><b>📝 ${U.esc(U.dayLabel(day))}</b><span class="muted small">${st.length
         ? `${st.length} trade${st.length === 1 ? '' : 's'} · <span class="${U.cls(p)}">${U.money(p)}</span>` : 'No trades'}</span></span>
-      <button type="button" class="icon nav" data-act="recapShift" data-v="1" aria-label="Next day"${date >= U.today() ? ' disabled' : ''}>›</button>
+      <button type="button" class="icon nav" data-act="recapShift" data-v="1" aria-label="Next day"${day >= U.today() ? ' disabled' : ''}>›</button>
     </div>${stars ? `<div class="recapstars">${stars}</div>` : ''}`;
 }
 
@@ -1318,10 +1334,6 @@ function recapView(date, nav) {
 }
 
 function recapBox(date, nav) {
-  // Trades tab with one account picked: a past day it didn't trade shows no day note.
-  if (nav && !isMoneyDay(date) && ui.acct !== 'all' && date < U.today() && !tradesIn(date, date).length) {
-    return recapHead(date, '', true) + '<p class="muted small">This account didn\'t trade on this day.</p>';
-  }
   return recapEditing(date) ? recapEditor(date, nav) : recapView(date, nav);
 }
 
@@ -1415,8 +1427,9 @@ function recapLine(date) {
   if (!r) return '';
   const tags = (r.tags || []).map(Tags.name).filter(Boolean);
   const n = Store.shotsOf(r).length;
+  const a = ui.acct === 'all' && keyAcct(date) !== 'all' ? Store.get('accounts', keyAcct(date)) : null;
   return `<button type="button" class="recapline" data-act="openRecap" data-v="${date}">
-    <span class="rl-top">📝${r.rating ? recapStars(date, r.rating, true) : ''}${n ? `<span class="rl-shots">📷${n > 1 ? ' ' + n : ''}</span>` : ''}${tags.map(n => `<span class="rl-tag">${U.esc(n)}</span>`).join('')}</span>
+    <span class="rl-top">📝${a ? `<b class="rl-acct">${U.esc(Acct.label(a))}</b>` : ''}${r.rating ? recapStars(date, r.rating, true) : ''}${n ? `<span class="rl-shots">📷${n > 1 ? ' ' + n : ''}</span>` : ''}${tags.map(n => `<span class="rl-tag">${U.esc(n)}</span>`).join('')}</span>
     ${r.text ? `<span class="rl-text">${U.esc(r.text)}</span>` : ''}
   </button>`;
 }
@@ -1426,12 +1439,13 @@ function renderRecapDlg() {
   const date = ui.recapOpen;
   if (isMoneyDay(date)) return renderMoneyNoteDlg(date);
   const week = isWeekNote(date);
-  const from = week ? date.slice(3) : date, to = week ? U.addDays(from, 6) : date;
-  const st = tradesIn(from, to, 'all', 'all');
+  const from = week ? date.slice(3) : keyDay(date), to = week ? U.addDays(from, 6) : from;
+  const st = tradesIn(from, to, 'all', week ? 'all' : keyAcct(date));
   const p = sumPnl(st);
   const days = groupStats(st, t => t.date);
   const green = days.filter(d => d.pnl > 0).length, red = days.filter(d => d.pnl < 0).length;
-  $('#recapTitle').textContent = week ? `Week · ${Money.weekLabel(from)}` : U.dayLabel(date);
+  const a = !week && keyAcct(date) !== 'all' ? Store.get('accounts', keyAcct(date)) : null;
+  $('#recapTitle').textContent = week ? `Week · ${Money.weekLabel(from)}` : U.dayLabel(from) + (a ? ' · ' + Acct.label(a) : '');
   keepRecap($('#recapBody'), () => {
     $('#recapBody').innerHTML = `<p class="muted small">${st.length ? `${st.length} trade${st.length === 1 ? '' : 's'}${week
       ? ` · ${green} green · ${red} red day${red === 1 ? '' : 's'}` : ''} · <b class="${U.cls(p)}">${U.money(p)}</b>` : `No trades this ${week ? 'week' : 'day'}.`}</p>
@@ -1484,9 +1498,10 @@ function tradeGroups(trades) {
   }
   return [...groups].map(([date, list]) => {
     const p = sumPnl(list);
-    const recap = recapLine(date);
+    const key = dayNoteKey(date);
+    const recap = recapLine(key);
     return `<h3 class="dayhead"><span>${U.esc(U.dayLabel(date))}</span><span class="dh-right">${recap ? ''
-      : `<button type="button" class="dh-recap" data-act="openRecap" data-v="${date}" aria-label="Write a recap for this day" title="Day recap">📝</button>`}<span class="${U.cls(p)}">${U.money(p)}</span></span></h3>
+      : `<button type="button" class="dh-recap" data-act="openRecap" data-v="${key}" aria-label="Write a recap for this day" title="Day recap">📝</button>`}<span class="${U.cls(p)}">${U.money(p)}</span></span></h3>
       ${recap}
       <div class="tradelist">${list.map(tradeCard).join('')}</div>`;
   }).join('');
@@ -1534,7 +1549,7 @@ function viewTrades() {
       ${lossLimitBlock(allToday)}
     </div>
     <button type="button" class="btn primary block" data-act="addTrade">+ Add trade</button>
-    <div class="card recapcard">${recapBox(recapDay(), true)}</div>
+    <div class="card recapcard">${recapBox(dayNoteKey(recapDay()), true)}</div>
 
     ${chips('tradeRange', ui.tradeRange, [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['all', 'All']])}
     ${chips('tradePair', ui.tradePair, [['all', 'All pairs'], ...Pairs.all().filter(p => !p.hidden || p.name === ui.tradePair).map(p => [U.esc(p.name), U.esc(p.name)])])}
@@ -2728,9 +2743,12 @@ function viewCalendar() {
     const sp = spend[ds] || 0;
     const limit = moneyMode && !budgetMode ? Money.dailyBudget(ds) : 0;
     const nd = news[ds];
-    // With one account picked, its empty days stay blank: no day note, no "No trade".
+    // One account picked: its own day note, or the general one on a day it traded;
+    // its empty days stay blank otherwise (no "No trade"). All accounts: the
+    // general note, else an account's note for that day.
     const oneAcct = ui.acct !== 'all';
-    const recap = recaps[ds] && (!oneAcct || (b && b.n)) ? recaps[ds] : null;
+    const recap = !pnlMode ? null : oneAcct ? recaps[dayKey(ds)] || (b && b.n ? recaps[ds] : null) || null
+      : recaps[ds] || Object.values(recaps).find(r => keyDay(r.id) === ds) || null;
     const cls = newsMode ? (nd ? (nd.High ? 'nw-high' : nd.Medium ? 'nw-medium' : '') : '')
       : budgetMode ? (budgetDays.has(ds) ? 'bud' : '')
       : moneyMode ? (sp > 0 ? (limit ? ((daySpend[ds] || 0) > limit ? 'neg' : 'pos') : 'spent') : '')
@@ -2790,7 +2808,8 @@ function viewCalendar() {
     detail = `<div class="card">
       <h3 class="dayhead"><span>${U.esc(U.dayLabel(sel))}</span>${st.length ? `<span class="${U.cls(p)}">${U.money(p)}</span>` : ''}</h3>
       ${weekTotal(sel)}
-      ${ui.acct === 'all' || st.length ? recapLine(sel) : ''}
+      ${ui.acct !== 'all' ? recapLine(dayNoteKey(sel))
+        : [sel, ...Store.list('recaps').map(r => r.id).filter(id => keyDay(id) === sel && id !== sel).sort()].map(recapLine).join('')}
       ${st.length ? `<div class="tradelist">${st.map(tradeCard).join('')}</div>` : '<p class="muted small">No trades.</p>'}
     </div>`;
   }
