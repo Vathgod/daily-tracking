@@ -1263,7 +1263,7 @@ function recapHead(date, stars, nav) {
       <button type="button" class="icon nav" data-act="moneyNoteShift" data-v="1" aria-label="Next day"${day >= U.today() ? ' disabled' : ''}>›</button>
     </div>${stars ? `<div class="recapstars">${stars}</div>` : ''}`;
   }
-  const st = tradesIn(date, date, 'all', 'all');
+  const st = tradesIn(date, date);
   const p = sumPnl(st);
   return `<div class="row w-head recapnav">
       <button type="button" class="icon nav" data-act="recapShift" data-v="-1" aria-label="Previous day">‹</button>
@@ -1318,6 +1318,10 @@ function recapView(date, nav) {
 }
 
 function recapBox(date, nav) {
+  // Trades tab with one account picked: a past day it didn't trade shows no day note.
+  if (nav && !isMoneyDay(date) && ui.acct !== 'all' && date < U.today() && !tradesIn(date, date).length) {
+    return recapHead(date, '', true) + '<p class="muted small">This account didn\'t trade on this day.</p>';
+  }
   return recapEditing(date) ? recapEditor(date, nav) : recapView(date, nav);
 }
 
