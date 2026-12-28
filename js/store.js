@@ -377,13 +377,14 @@ const Store = (() => {
         i.onerror = () => rej(new Error('Could not read that image.'));
         i.src = url;
       });
-      const max = 1400;
+      // Big enough for a full-size chart screenshot, so wicks and price labels stay sharp.
+      const max = 2560;
       const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * k);
       c.height = Math.round(img.naturalHeight * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.72));
+      return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
     } finally {
       URL.revokeObjectURL(url);
     }
